@@ -1,0 +1,179 @@
+// Prisma schema — Shopify Back-in-Stock Notifier
+// Multi-tenant: every model is scoped to shopDomain
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:dev.sqlite"
+}
+
+// ─── Shopify OAuth session (default, required by @shopify/shopify-app-remix) ──
+
+model Session {
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
+  refreshToken        String?
+  refreshTokenExpires DateTime?
+}
+
+// ─── Store ────────────────────────────────────────────────────────────────────
+// One row per installed Shopify shop. Acts as the multi-tenancy root.
+// plan: "free" | "basic" | "pro"
+
+model Store {
+  id         String   @id @default(cuid())
+  shopDomain String   @unique
+  plan       String   @default("free")
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Widget / storefront extension settings
+  widgetEnabled   Boolean @default(true)
+  buttonText      String  @default("Notify Me")
+  buttonColor     String  @default("#000000")
+  buttonTextColor String  @default("#ffffff")
+
+  // Email notification settings
+  fromEmail    String?
+  fromName     String?
+  emailSubject String  @default("{{product}} is back in stock!")
+  emailBody    String?
+
+  // SMS / WhatsApp (paid tiers only)
+  smsEnabled Boolean @default(false)
+
+  subscribers           Subscriber[]
+  productVariantWatches ProductVariantWatch[]
+}
+
+// ─── Subscriber ───────────────────────────────────────────────────────────────
+// A customer who opted in via the Notify Me popup.
+// Unique per (shopDomain + email).
+
+model Subscriber {
+  id         String  @id @default(cuid())
+  shopDomain String
+
+  email String
+  phone String?       // optional — paid tiers only
+
+  // GDPR consent
+  gdprConsent Boolean   @default(false)
+  smsConsent  Boolean   @default(false)
+  consentedAt DateTime?
+
+  // Unsubscribe
+  unsubscribeToken String    @unique @default(cuid())
+  isUnsubscribed   Boolean   @default(false)
+  unsubscribedAt   DateTime?
+
+  // Source tracking
+  source    String?   // "storefront_extension" | "embed"
+  createdAt DateTime  @default(now())
+
+  store         Store                    @relation(fields: [shopDomain], references: [shopDomain])
+  watches       SubscriberVariantWatch[]
+  notifications NotificationLog[]
+
+  @@unique([shopDomain, email])
+  @@index([shopDomain])
+  @@index([unsubscribeToken])
+}
+
+// ─── ProductVariantWatch ──────────────────────────────────────────────────────
+// One row per (shop, variantId).
+// A product with 3 variants (S / M / L) creates 3 separate rows.
+
+model ProductVariantWatch {
+  id         String @id @default(cuid())
+  shopDomain String
+
+  // Shopify GIDs
+  productId String  // "gid://shopify/Product/123"
+  variantId String  // "gid://shopify/ProductVariant/456"
+
+  // Cached from Shopify — avoids extra API calls in the notification job
+  productTitle  String
+  variantTitle  String?  // e.g. "Large / Red" — null for single-variant products
+  productHandle String   // used to build the storefront URL
+  imageUrl      String?
+
+  // Stock state
+  isInStock   Boolean   @default(false)
+  lastChecked DateTime?
+  restockedAt DateTime? // set when stock transitions false → true
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  store         Store                    @relation(fields: [shopDomain], references: [shopDomain])
+  subscribers   SubscriberVariantWatch[]
+  notifications NotificationLog[]
+
+  @@unique([shopDomain, variantId])
+  @@index([shopDomain])
+  @@index([shopDomain, isInStock])  // used by the restock-check cron job
+}
+
+// ─── SubscriberVariantWatch ───────────────────────────────────────────────────
+// Join table — who is watching which variant.
+// Flipped to isActive: false once the notification is sent.
+
+model SubscriberVariantWatch {
+  id             String @id @default(cuid())
+  subscriberId   String
+  variantWatchId String
+
+  notifiedAt DateTime?
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+
+  subscriber   Subscriber          @relation(fields: [subscriberId],   references: [id], onDelete: Cascade)
+  variantWatch ProductVariantWatch @relation(fields: [variantWatchId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriberId, variantWatchId])
+  @@index([variantWatchId, isActive])  // used by notification dispatch job
+}
+
+// ─── NotificationLog ──────────────────────────────────────────────────────────
+// Append-only audit trail for every outbound notification attempt.
+// channel: "email" | "sms" | "whatsapp"
+// status:  "sent"  | "failed" | "bounced" | "skipped"
+
+model NotificationLog {
+  id             String   @id @default(cuid())
+  shopDomain     String   // denormalised for fast per-shop dashboard queries
+  subscriberId   String
+  variantWatchId String
+
+  channel      String
+  status       String
+  sentAt       DateTime @default(now())
+
+  errorCode    String?
+  errorMessage String?
+
+  subscriber   Subscriber          @relation(fields: [subscriberId],   references: [id])
+  variantWatch ProductVariantWatch @relation(fields: [variantWatchId], references: [id])
+
+  @@index([shopDomain])
+  @@index([variantWatchId])
+  @@index([subscriberId])
+}

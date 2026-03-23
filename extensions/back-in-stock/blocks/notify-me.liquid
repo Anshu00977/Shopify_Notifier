@@ -1,0 +1,223 @@
+{% assign variant = product.selected_or_first_available_variant %}
+
+<div id="bis-container-{{ block.id }}" {{ block.shopify_attributes }}>
+
+  <div id="bis-btn-wrapper-{{ block.id }}" style="display:{% if variant.available %}none{% else %}block{% endif %};">
+
+    <button
+  id="bis-btn-{{ block.id }}"
+  type="button"
+  onclick="document.getElementById('bis-modal-{{ block.id }}').style.display='flex'"
+  style="width:100%;padding:14px 20px;background-color:{{ block.settings.button_color }};color:{{ block.settings.button_text_color }};border:none;border-radius:{{ block.settings.button_radius }}px;font-size:15px;font-weight:600;cursor:pointer;"
+>{{ block.settings.button_text }}</button>
+
+  </div>
+
+  <div id="bis-modal-{{ block.id }}" onclick="if(event.target===this)this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:99999;align-items:center;justify-content:center;padding:20px;">
+    <div style="background:#fff;border-radius:12px;padding:32px 28px;width:100%;max-width:420px;position:relative;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+
+      <button onclick="document.getElementById('bis-modal-{{ block.id }}').style.display='none'" style="position:absolute;top:14px;right:14px;background:none;border:none;font-size:20px;cursor:pointer;color:#666;">&#x2715;</button>
+
+      <h3 style="margin:0 0 20px;font-size:17px;font-weight:600;color:#111;">Notify me via:</h3>
+
+      <div id="bis-success-{{ block.id }}" style="display:none;text-align:center;padding:20px 0;">
+        <div style="font-size:32px;margin-bottom:12px;">🎉</div>
+        <p style="font-size:15px;font-weight:600;color:#111;margin:0 0 6px;">You're on the list!</p>
+        <p style="font-size:13px;color:#666;margin:0;">We'll notify you the moment it's back in stock.</p>
+      </div>
+
+      <div id="bis-error-{{ block.id }}" style="display:none;margin-bottom:16px;padding:10px 14px;background:#fff0f0;border-radius:6px;font-size:13px;color:#c0392b;"></div>
+
+      <div id="bis-form-{{ block.id }}">
+        <label style="display:block;font-size:13px;font-weight:500;color:#333;margin-bottom:6px;">✉ Email <span style="color:#c0392b;">*</span></label>
+        <input id="bis-email-{{ block.id }}" type="email" placeholder="Email Address ..." style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #ddd;border-radius:6px;font-size:14px;margin-bottom:16px;outline:none;" />
+
+        {% if block.settings.show_sms %}
+        <label style="display:block;font-size:13px;font-weight:500;color:#333;margin-bottom:6px;">💬 SMS <span style="font-size:11px;color:#999;">(optional)</span></label>
+        <div style="display:flex;gap:8px;margin-bottom:16px;">
+          <select id="bis-country-{{ block.id }}" style="padding:10px 8px;border:1px solid #ddd;border-radius:6px;font-size:13px;background:#fff;min-width:110px;">
+            <option value="+1">US (+1)</option>
+            <option value="+44">UK (+44)</option>
+            <option value="+91" selected>IN (+91)</option>
+            <option value="+61">AU (+61)</option>
+            <option value="+49">DE (+49)</option>
+            <option value="+33">FR (+33)</option>
+            <option value="+81">JP (+81)</option>
+            <option value="+86">CN (+86)</option>
+            <option value="+971">AE (+971)</option>
+            <option value="+65">SG (+65)</option>
+          </select>
+          <input id="bis-phone-{{ block.id }}" type="tel" placeholder="Phone Number ..." style="flex:1;padding:10px 12px;border:1px solid #ddd;border-radius:6px;font-size:14px;outline:none;" />
+        </div>
+        {% endif %}
+
+        <select id="bis-variant-{{ block.id }}" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #ddd;border-radius:6px;font-size:14px;background:#fff;margin-bottom:20px;">
+          {% for variant in product.variants %}
+            <option value="{{ variant.id }}" {% if variant.id == product.selected_or_first_available_variant.id %}selected{% endif %}>
+              {{ variant.title }}{% unless variant.available %} — Sold out{% endunless %}
+            </option>
+          {% endfor %}
+        </select>
+
+        <label style="display:flex;align-items:flex-start;gap:8px;margin-bottom:20px;cursor:pointer;">
+          <input id="bis-gdpr-{{ block.id }}" type="checkbox" style="margin-top:2px;flex-shrink:0;" />
+          <span style="font-size:12px;color:#666;line-height:1.4;">I agree to receive back-in-stock notifications. You can unsubscribe at any time.</span>
+        </label>
+
+        <button id="bis-submit-{{ block.id }}" type="button" style="width:100%;padding:14px;background:#111;color:#fff;border:none;border-radius:6px;font-size:15px;font-weight:600;cursor:pointer;">Notify Me When Available</button>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function() {
+  var BID = '{{ block.id }}';
+
+  function updateButton(available, variantId) {
+    var wrapper = document.getElementById('bis-btn-wrapper-' + BID);
+    if (!wrapper) return;
+    wrapper.style.display = available ? 'none' : 'block';
+    if (variantId) {
+      var sel = document.getElementById('bis-variant-' + BID);
+      if (sel) sel.value = variantId;
+    }
+  }
+
+  function init() {
+  var bisProductHandle = {{ product.handle | json }};
+var bisVariantsCache = {};
+
+// Pre-load all variants availability
+fetch('/products/' + bisProductHandle + '.js')
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    data.variants.forEach(function(v) {
+      bisVariantsCache[v.id] = v.available;
+    });
+  });
+
+document.addEventListener('change', function(e) {
+  if (e.target && e.target.name === 'id' && e.target.classList.contains('product-variant-id')) {
+    var variantId = parseInt(e.target.value);
+    if (bisVariantsCache.hasOwnProperty(variantId)) {
+      updateButton(bisVariantsCache[variantId], variantId);
+    } else {
+      // Fallback — reload cache
+      fetch('/products/' + bisProductHandle + '.js')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          data.variants.forEach(function(v) {
+            bisVariantsCache[v.id] = v.available;
+          });
+          updateButton(bisVariantsCache[variantId], variantId);
+        });
+    }
+  }
+});
+
+    // ── Submit handler ───────────────────────────────────────
+    var submitBtn = document.getElementById('bis-submit-' + BID);
+    if (!submitBtn) return;
+
+    submitBtn.addEventListener('click', function() {
+      var shop = '{{ shop.permanent_domain }}';
+      var productId = {{ product.id }};
+      var smsEnabled = {{ block.settings.show_sms }};
+      var email = document.getElementById('bis-email-' + BID).value.trim();
+      var gdpr = document.getElementById('bis-gdpr-' + BID).checked;
+      var selVariant = document.getElementById('bis-variant-' + BID);
+      var errorEl = document.getElementById('bis-error-' + BID);
+      var btn = document.getElementById('bis-submit-' + BID);
+      var variantId = selVariant ? parseInt(selVariant.value) : {{ product.selected_or_first_available_variant.id }};
+
+      errorEl.style.display = 'none';
+
+      if (!email || !email.includes('@')) {
+        errorEl.textContent = 'Please enter a valid email address.';
+        errorEl.style.display = 'block';
+        return;
+      }
+      if (!gdpr) {
+        errorEl.textContent = 'Please accept the consent checkbox to continue.';
+        errorEl.style.display = 'block';
+        return;
+      }
+
+      var phone = null;
+      if (smsEnabled) {
+        var countryCode = document.getElementById('bis-country-' + BID);
+        var phoneInput = document.getElementById('bis-phone-' + BID);
+        if (countryCode && phoneInput && phoneInput.value.trim()) {
+          phone = countryCode.value + phoneInput.value.trim();
+        }
+      }
+
+      btn.textContent = 'Submitting...';
+      btn.disabled = true;
+
+      var formData = new FormData();
+      formData.append('data', JSON.stringify({
+        shop: shop,
+        email: email,
+        phone: phone,
+        gdprConsent: true,
+        smsConsent: !!phone,
+        productId: 'gid://shopify/Product/' + productId,
+        variantId: 'gid://shopify/ProductVariant/' + variantId,
+        productTitle: {{ product.title | json }},
+        variantTitle: selVariant ? selVariant.options[selVariant.selectedIndex].text : null,
+        productHandle: {{ product.handle | json }},
+        imageUrl: {{ product.featured_image | image_url: width: 600 | prepend: 'https:' | json }},
+        source: 'storefront_extension'
+      }));
+
+      fetch('/apps/stockping/api/subscribe', {
+        method: 'POST',
+        body: formData
+      })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data.ok) {
+          document.getElementById('bis-form-' + BID).style.display = 'none';
+          document.getElementById('bis-success-' + BID).style.display = 'block';
+        } else {
+          errorEl.textContent = data.error || 'Something went wrong.';
+          errorEl.style.display = 'block';
+          btn.textContent = 'Notify Me When Available';
+          btn.disabled = false;
+        }
+      })
+      .catch(function() {
+        errorEl.textContent = 'Network error. Please check your connection.';
+        errorEl.style.display = 'block';
+        btn.textContent = 'Notify Me When Available';
+        btn.disabled = false;
+      });
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+{% schema %}
+{
+  "name": "Notify Me Button",
+  "target": "section",
+  "settings": [
+    { "type": "text", "id": "button_text", "label": "Button label", "default": "Notify Me" },
+    { "type": "color", "id": "button_color", "label": "Button background", "default": "#000000" },
+    { "type": "color", "id": "button_text_color", "label": "Button text colour", "default": "#ffffff" },
+    { "type": "range", "id": "button_radius", "label": "Border radius", "min": 0, "max": 40, "step": 2, "default": 4 },
+    { "type": "checkbox", "id": "show_sms", "label": "Show SMS field", "default": true },
+    { "type": "checkbox", "id": "show_on_instock", "label": "Hide when in stock", "default": true }
+  ]
+}
+{% endschema %}

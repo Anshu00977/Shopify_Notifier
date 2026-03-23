@@ -1,0 +1,23 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "8d10ebcc20875851f621839d2db0a6b4"
+name = "StockPing"
+application_url = "https://unreproducible-chemiluminescent-jacquiline.ngrok-free.dev"
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
+
+[webhooks]
+api_version = "2026-04"
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "write_products,read_products,read_inventory,write_inventory,read_orders,read_customers,write_customers"
+
+[auth]
+redirect_urls = [ "https://unreproducible-chemiluminescent-jacquiline.ngrok-free.dev/api/auth" ]
+[app_proxy]
+url = "https://unreproducible-chemiluminescent-jacquiline.ngrok-free.dev"
+subpath = "stockping"
+prefix = "apps"

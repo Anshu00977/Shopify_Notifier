@@ -1,0 +1,23 @@
+{% if product.available == false %}
+  <div style="border:1px solid #ccc; padding:15px; margin-top:10px;">
+    
+    <h3>Notify me when available</h3>
+
+    <form method="post" action="/apps/back-in-stock">
+      <input 
+        type="email" 
+        name="email" 
+        placeholder="Enter your email" 
+        required 
+        style="padding:8px; width:100%; margin-bottom:10px;"
+      >
+
+      <input type="hidden" name="product_id" value="{{ product.id }}">
+
+      <button type="submit" style="padding:10px 15px;">
+        Notify Me
+      </button>
+    </form>
+
+  </div>
+    {% endif %}

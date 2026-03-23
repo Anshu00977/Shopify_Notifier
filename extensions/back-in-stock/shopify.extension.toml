@@ -1,0 +1,9 @@
+name = "back-in-stock"
+handle = "back-in-stock"
+type = "ui_extension"
+
+[[extensions]]
+name = "Back in Stock"
+handle = "back-in-stock-widget"
+type = "theme"
+uid = "dcb47730-76ca-165f-85ee-5ec91cc7e23bee498744"
