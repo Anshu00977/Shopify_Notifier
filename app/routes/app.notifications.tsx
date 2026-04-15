@@ -31,7 +31,7 @@ const CHANNEL_OPTIONS = [
     { label: "All channels", value: "" },
     { label: "Email", value: "email" },
     { label: "SMS", value: "sms" },
-    { label: "WhatsApp", value: "whatsapp" },
+    // { label: "WhatsApp", value: "whatsapp" }, // WhatsApp disabled
 ];
 
 const STATUS_OPTIONS = [
@@ -129,7 +129,7 @@ const STATUS_TONE: Record<
 const CHANNEL_TONE: Record<string, "success" | "info" | "attention"> = {
     email: "info",
     sms: "success",
-    whatsapp: "attention",
+    // whatsapp: "attention", // WhatsApp disabled
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────

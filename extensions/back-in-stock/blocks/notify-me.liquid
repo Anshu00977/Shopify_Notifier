@@ -5,7 +5,7 @@
   <div id="bis-btn-wrapper-{{ block.id }}" style="display:{% if variant.available %}none{% else %}block{% endif %};">
 
     <button
-  id="bis-btn-{{ block.id }}"
+  id="bis-btn-{{ block.id }}" 
   type="button"
   onclick="document.getElementById('bis-modal-{{ block.id }}').style.display='flex'"
   style="width:100%;padding:14px 20px;background-color:{{ block.settings.button_color }};color:{{ block.settings.button_text_color }};border:none;border-radius:{{ block.settings.button_radius }}px;font-size:15px;font-weight:600;cursor:pointer;"
@@ -75,6 +75,9 @@
 <script>
 (function() {
   var BID = '{{ block.id }}';
+  var bisProductHandle = {{ product.handle | json }};
+  var bisVariantsCache = {};
+  var lastVariantId = null;
 
   function updateButton(available, variantId) {
     var wrapper = document.getElementById('bis-btn-wrapper-' + BID);
@@ -86,37 +89,67 @@
     }
   }
 
-  function init() {
-  var bisProductHandle = {{ product.handle | json }};
-var bisVariantsCache = {};
+  function getVariantIdFromUrl() {
+    var params = new URLSearchParams(window.location.search);
+    var v = params.get('variant');
+    return v ? parseInt(v) : null;
+  }
 
-// Pre-load all variants availability
-fetch('/products/' + bisProductHandle + '.js')
-  .then(function(r) { return r.json(); })
-  .then(function(data) {
-    data.variants.forEach(function(v) {
-      bisVariantsCache[v.id] = v.available;
-    });
-  });
-
-document.addEventListener('change', function(e) {
-  if (e.target && e.target.name === 'id' && e.target.classList.contains('product-variant-id')) {
-    var variantId = parseInt(e.target.value);
+  function checkVariant(variantId) {
+    if (!variantId || variantId === lastVariantId) return;
+    lastVariantId = variantId;
     if (bisVariantsCache.hasOwnProperty(variantId)) {
       updateButton(bisVariantsCache[variantId], variantId);
     } else {
-      // Fallback — reload cache
       fetch('/products/' + bisProductHandle + '.js')
         .then(function(r) { return r.json(); })
         .then(function(data) {
           data.variants.forEach(function(v) {
             bisVariantsCache[v.id] = v.available;
           });
-          updateButton(bisVariantsCache[variantId], variantId);
+          updateButton(bisVariantsCache[variantId] || false, variantId);
         });
     }
   }
-});
+
+  function init() {
+    // Pre-load all variants availability
+    fetch('/products/' + bisProductHandle + '.js')
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        data.variants.forEach(function(v) {
+          bisVariantsCache[v.id] = v.available;
+        });
+        // Check initial variant from URL
+        var initialVariant = getVariantIdFromUrl();
+        if (initialVariant) checkVariant(initialVariant);
+      });
+
+    // ── Method 1: URL polling (works for Dawn and most modern themes) ──
+    setInterval(function() {
+      var variantId = getVariantIdFromUrl();
+      if (variantId) checkVariant(variantId);
+    }, 300);
+
+    // ── Method 2: popstate (back/forward navigation) ──
+    window.addEventListener('popstate', function() {
+      var variantId = getVariantIdFromUrl();
+      if (variantId) checkVariant(variantId);
+    });
+
+    // ── Method 3: classic change event (older themes) ──
+    document.addEventListener('change', function(e) {
+      if (e.target && e.target.name === 'id') {
+        checkVariant(parseInt(e.target.value));
+      }
+    });
+
+    // ── Method 4: variant:changed custom event (some themes) ──
+    document.addEventListener('variant:changed', function(e) {
+      if (e.detail && e.detail.variant) {
+        checkVariant(e.detail.variant.id);
+      }
+    });
 
     // ── Submit handler ───────────────────────────────────────
     var submitBtn = document.getElementById('bis-submit-' + BID);
@@ -131,7 +164,7 @@ document.addEventListener('change', function(e) {
       var selVariant = document.getElementById('bis-variant-' + BID);
       var errorEl = document.getElementById('bis-error-' + BID);
       var btn = document.getElementById('bis-submit-' + BID);
-      var variantId = selVariant ? parseInt(selVariant.value) : {{ product.selected_or_first_available_variant.id }};
+      var variantId = lastVariantId || (selVariant ? parseInt(selVariant.value) : {{ product.selected_or_first_available_variant.id }});
 
       errorEl.style.display = 'none';
 
@@ -216,7 +249,7 @@ document.addEventListener('change', function(e) {
     { "type": "color", "id": "button_color", "label": "Button background", "default": "#000000" },
     { "type": "color", "id": "button_text_color", "label": "Button text colour", "default": "#ffffff" },
     { "type": "range", "id": "button_radius", "label": "Border radius", "min": 0, "max": 40, "step": 2, "default": 4 },
-    { "type": "checkbox", "id": "show_sms", "label": "Show SMS field", "default": true },
+    { "type": "checkbox", "id": "show_sms", "label": "Show SMS field", "default": false },
     { "type": "checkbox", "id": "show_on_instock", "label": "Hide when in stock", "default": true }
   ]
 }

@@ -131,6 +131,7 @@ export async function action({ request }: ActionFunctionArgs) {
                     productTitle: watch.productTitle,
                     variantTitle: watch.variantTitle,
                     productHandle: watch.productHandle,
+                    variantId: watch.variantId,
                     imageUrl: watch.imageUrl,
                     shopDomain,
                     unsubscribeToken: svw.subscriber.unsubscribeToken,

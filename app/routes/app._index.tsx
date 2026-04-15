@@ -10,14 +10,13 @@ import {
   Button,
   BlockStack,
   Box,
-  List,
-  Link,
   InlineStack,
   DataTable,
   Badge,
   Divider,
   EmptyState,
   Banner,
+  Link,
 } from "@shopify/polaris";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
@@ -49,7 +48,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const { session } = await authenticate.admin(request);
   const shopDomain = session.shop;
 
-  // Ensure store row exists on every load (handles fresh installs)
   await prisma.store.upsert({
     where: { shopDomain },
     update: {},
@@ -66,18 +64,12 @@ export async function loader({ request }: LoaderFunctionArgs) {
     recentNotifications,
     store,
   ] = await Promise.all([
-    prisma.subscriber.count({
-      where: { shopDomain, isUnsubscribed: false },
-    }),
+    prisma.subscriber.count({ where: { shopDomain, isUnsubscribed: false } }),
     prisma.subscriberVariantWatch.count({
       where: { variantWatch: { shopDomain }, isActive: true },
     }),
     prisma.subscriberVariantWatch.count({
-      where: {
-        variantWatch: { shopDomain },
-        isActive: true,
-        notifiedAt: null,
-      },
+      where: { variantWatch: { shopDomain }, isActive: true, notifiedAt: null },
     }),
     prisma.notificationLog.count({
       where: { shopDomain, sentAt: { gte: thirtyDaysAgo }, status: "sent" },
@@ -116,13 +108,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
 
 export async function action({ request }: ActionFunctionArgs) {
   const { session } = await authenticate.admin(request);
-  const shopDomain = session.shop;
   const formData = await request.formData();
   const intent = formData.get("intent") as string;
 
   if (intent === "check_restock") {
-    // Placeholder — real implementation calls Shopify Admin API
-    // to compare current inventory against ProductVariantWatch.isInStock
     return json({ ok: true, message: "Restock check triggered." });
   }
 
@@ -156,27 +145,72 @@ function StatCard({
   label,
   value,
   sub,
+  emoji,
+  accent,
 }: {
   label: string;
   value: number;
   sub?: string;
+  emoji: string;
+  accent: string;
 }) {
   return (
-    <Card>
-      <BlockStack gap="100">
-        <Text as="p" variant="bodySm" tone="subdued">
-          {label}
-        </Text>
-        <Text as="p" variant="headingXl" fontWeight="bold">
-          {value.toLocaleString()}
-        </Text>
-        {sub && (
-          <Text as="p" variant="bodySm" tone="subdued">
-            {sub}
+    <div style={{ borderLeft: `4px solid ${accent}`, borderRadius: "4px", height: "100%" }}>
+      <Card>
+        <BlockStack gap="300">
+          <InlineStack align="space-between" blockAlign="center">
+            <Text as="p" variant="bodySm" tone="subdued">
+              {label}
+            </Text>
+            <span style={{ fontSize: "20px" }}>{emoji}</span>
+          </InlineStack>
+          <Text as="p" variant="heading2xl" fontWeight="bold">
+            {value.toLocaleString()}
           </Text>
-        )}
-      </BlockStack>
-    </Card>
+          {sub && (
+            <Text as="p" variant="bodySm" tone="subdued">
+              {sub}
+            </Text>
+          )}
+        </BlockStack>
+      </Card>
+    </div>
+  );
+}
+
+// ─── Quick Link Item ──────────────────────────────────────────────────────────
+
+function QuickLinkItem({ label, url }: { label: string; url: string }) {
+  return (
+    <Box paddingBlockStart="150" paddingBlockEnd="150">
+      <Link url={url} removeUnderline>
+        <InlineStack align="space-between" blockAlign="center">
+          <Text as="span" variant="bodyMd">
+            {label}
+          </Text>
+          <Text as="span" tone="subdued">→</Text>
+        </InlineStack>
+      </Link>
+    </Box>
+  );
+}
+
+// ─── How It Works Step ────────────────────────────────────────────────────────
+
+function HowItWorksStep({ step, text }: { step: number; text: string }) {
+  return (
+    <InlineStack gap="300" blockAlign="start" wrap={false}>
+      <Box
+        minWidth="24px"
+      >
+        <Text as="span" variant="bodySm" fontWeight="bold" tone="subdued">
+          {step}.
+        </Text>
+      </Box>
+      <Text as="p" variant="bodySm" tone="subdued">
+        {text}
+      </Text>
+    </InlineStack>
   );
 }
 
@@ -197,50 +231,44 @@ export default function Index() {
 
   useEffect(() => {
     if (fetcher.data?.message) {
-      shopify.toast.show(fetcher.data.message, {
-        isError: !fetcher.data.ok,
-      });
+      shopify.toast.show(fetcher.data.message, { isError: !fetcher.data.ok });
     }
   }, [fetcher.data]);
 
-  const tableRows = recentNotifications.map((n) => [
-    n.email,
-    n.product,
-    n.variant ?? "—",
+  const tableRows = recentNotifications.map((n, i) => [
+    <div style={{ background: i % 2 === 0 ? "transparent" : undefined }}>
+      <Text as="span" variant="bodySm" fontWeight="semibold">
+        {n.email.length > 28 ? n.email.slice(0, 28) + "…" : n.email}
+      </Text>
+    </div>,
+    <Text as="span" variant="bodySm">{n.product}</Text>,
+    <Text as="span" variant="bodySm" tone="subdued">{n.variant ?? "—"}</Text>,
     channelBadge(n.channel),
     statusBadge(n.status),
-    n.sentAt,
+    <Text as="span" variant="bodySm" tone="subdued">{n.sentAt}</Text>,
   ]);
 
   return (
     <Page
-      title="Back in Stock"
-      subtitle="Overview of your notification activity"
+      title="StockPing"
+      subtitle="Back-in-stock notification overview"
       primaryAction={
         <fetcher.Form method="post">
           <input type="hidden" name="intent" value="check_restock" />
-          <Button
-            submit
-            loading={isChecking}
-            variant="primary"
-            tone="success"
-          >
+          <Button submit loading={isChecking} variant="primary">
             Check Restock Now
           </Button>
         </fetcher.Form>
       }
-      secondaryActions={[
-        { content: "Subscribers", url: "/app/subscribers" },
-        { content: "Settings", url: "/app/settings" },
-      ]}
     >
       <Layout>
+        {/* ── Upgrade banner ── */}
         {storePlan === "free" && (
           <Layout.Section>
             <Banner
               title="You're on the Free plan"
               tone="info"
-              action={{ content: "Upgrade", url: "/app/settings" }}
+              action={{ content: "Upgrade now", url: "/app/settings" }}
             >
               <Text as="p" variant="bodyMd">
                 Upgrade to Basic or Pro to unlock SMS/WhatsApp notifications and
@@ -253,24 +281,17 @@ export default function Index() {
         {/* ── Stat cards ── */}
         <Layout.Section>
           <InlineStack gap="400" align="start" wrap>
-            <Box minWidth="200px" width="calc(25% - 12px)">
-              <StatCard label="Total subscribers" value={totalSubscribers} />
+            <Box minWidth="180px" width="calc(25% - 12px)">
+              <StatCard label="Total subscribers" value={totalSubscribers} emoji="👥" accent="#4f86f7" />
             </Box>
-            <Box minWidth="200px" width="calc(25% - 12px)">
-              <StatCard label="Active watches" value={activeWatches} />
+            <Box minWidth="180px" width="calc(25% - 12px)">
+              <StatCard label="Active watches" value={activeWatches} emoji="👁️" accent="#00a896" />
             </Box>
-            <Box minWidth="200px" width="calc(25% - 12px)">
-              <StatCard
-                label="Sent (last 30 days)"
-                value={notificationsSent30d}
-              />
+            <Box minWidth="180px" width="calc(25% - 12px)">
+              <StatCard label="Sent (last 30 days)" value={notificationsSent30d} emoji="📧" accent="#2eb872" />
             </Box>
-            <Box minWidth="200px" width="calc(25% - 12px)">
-              <StatCard
-                label="Pending to notify"
-                value={pendingNotifications}
-                sub="Waiting for restock"
-              />
+            <Box minWidth="180px" width="calc(25% - 12px)">
+              <StatCard label="Pending to notify" value={pendingNotifications} sub="Waiting for restock" emoji="⏳" accent="#f4a261" />
             </Box>
           </InlineStack>
         </Layout.Section>
@@ -279,41 +300,36 @@ export default function Index() {
         <Layout.Section>
           <Card>
             <BlockStack gap="400">
-              <InlineStack align="space-between">
-                <Text as="h2" variant="headingMd">
-                  Recent notifications
-                </Text>
-                <Link url="/app/notifications">View all</Link>
+              <InlineStack align="space-between" blockAlign="center">
+                <BlockStack gap="050">
+                  <Text as="h2" variant="headingMd" fontWeight="semibold">
+                    Recent notifications
+                  </Text>
+                  <Text as="p" variant="bodySm" tone="subdued">
+                    Last 10 notification attempts
+                  </Text>
+                </BlockStack>
+                <Button url="/app/notifications" variant="plain">
+                  View all →
+                </Button>
               </InlineStack>
               <Divider />
               {recentNotifications.length === 0 ? (
-                <EmptyState
-                  heading="No notifications sent yet"
-                  image="https://cdn.shopify.com/s/files/1/0262/4071/2726/files/emptystate-files.png"
-                >
-                  <Text as="p" variant="bodyMd">
-                    When a product comes back in stock, notifications will
-                    appear here.
-                  </Text>
-                </EmptyState>
+                <Box paddingBlockStart="400" paddingBlockEnd="400">
+                  <EmptyState
+                    heading="No notifications sent yet"
+                    image="https://cdn.shopify.com/s/files/1/0262/4071/2726/files/emptystate-files.png"
+                  >
+                    <Text as="p" variant="bodyMd">
+                      When a product comes back in stock, notifications will
+                      appear here.
+                    </Text>
+                  </EmptyState>
+                </Box>
               ) : (
                 <DataTable
-                  columnContentTypes={[
-                    "text",
-                    "text",
-                    "text",
-                    "text",
-                    "text",
-                    "text",
-                  ]}
-                  headings={[
-                    "Email",
-                    "Product",
-                    "Variant",
-                    "Channel",
-                    "Status",
-                    "Sent at",
-                  ]}
+                  columnContentTypes={["text", "text", "text", "text", "text", "text"]}
+                  headings={["Email", "Product", "Variant", "Channel", "Status", "Sent at"]}
                   rows={tableRows}
                 />
               )}
@@ -321,59 +337,48 @@ export default function Index() {
           </Card>
         </Layout.Section>
 
-        {/* ── Quick links ── */}
+        {/* ── Sidebar ── */}
         <Layout.Section variant="oneThird">
           <BlockStack gap="400">
+
+            {/* Quick links */}
             <Card>
-              <BlockStack gap="300">
-                <Text as="h2" variant="headingMd">
+              <BlockStack gap="100">
+                <Text as="h2" variant="headingMd" fontWeight="semibold">
                   Quick links
                 </Text>
+                <Box paddingBlockStart="200">
+                  <Divider />
+                </Box>
+                <QuickLinkItem label="Manage subscribers" url="/app/subscribers" />
                 <Divider />
-                <List type="bullet">
-                  <List.Item>
-                    <Link url="/app/subscribers">Manage subscribers</Link>
-                  </List.Item>
-                  <List.Item>
-                    <Link url="/app/watchlist">Watched variants</Link>
-                  </List.Item>
-                  <List.Item>
-                    <Link url="/app/settings">Widget &amp; email settings</Link>
-                  </List.Item>
-                  <List.Item>
-                    <Link url="/app/notifications">Full notification log</Link>
-                  </List.Item>
-                </List>
+                <QuickLinkItem label="Watched variants" url="/app/watchlist" />
+                <Divider />
+                <QuickLinkItem label="Widget & email settings" url="/app/settings" />
+                <Divider />
+                <QuickLinkItem label="Full notification log" url="/app/notifications" />
               </BlockStack>
             </Card>
 
+            {/* How it works */}
             <Card>
               <BlockStack gap="300">
-                <Text as="h2" variant="headingMd">
+                <Text as="h2" variant="headingMd" fontWeight="semibold">
                   How it works
                 </Text>
                 <Divider />
-                <List type="number">
-                  <List.Item>
-                    A "Notify Me" button is injected on out-of-stock product
-                    pages.
-                  </List.Item>
-                  <List.Item>
-                    Customers enter their email (and optional phone) with GDPR
-                    consent.
-                  </List.Item>
-                  <List.Item>
-                    When stock is restored, subscribers are notified
-                    automatically.
-                  </List.Item>
-                  <List.Item>
-                    Every notification includes a one-click unsubscribe link.
-                  </List.Item>
-                </List>
+                <BlockStack gap="300">
+                  <HowItWorksStep step={1} text='A "Notify Me" button is injected on out-of-stock product pages.' />
+                  <HowItWorksStep step={2} text="Customers enter their email (and optional phone) with GDPR consent." />
+                  <HowItWorksStep step={3} text="When stock is restored, subscribers are notified automatically." />
+                  <HowItWorksStep step={4} text="Every notification includes a one-click unsubscribe link." />
+                </BlockStack>
               </BlockStack>
             </Card>
+
           </BlockStack>
         </Layout.Section>
+
       </Layout>
     </Page>
   );

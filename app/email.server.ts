@@ -1,56 +1,53 @@
 import nodemailer from "nodemailer";
 
 const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT),
-    secure: false,
-    auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-    },
-    pool: true,
-    maxConnections: 5,
-    maxMessages: 100,
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
+  service: 'gmail',
+  auth: {
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS,
+  },
 });
 
 type SendRestockEmailParams = {
-    to: string;
-    productTitle: string;
-    variantTitle: string | null;
-    productHandle: string;
-    imageUrl: string | null;
-    shopDomain: string;
-    unsubscribeToken: string;
+  to: string;
+  productTitle: string;
+  variantTitle: string | null;
+  productHandle: string;
+  variantId: string | null;
+  imageUrl: string | null;
+  shopDomain: string;
+  unsubscribeToken: string;
 };
 
 function getNameFromEmail(email: string): string {
-    const prefix = email.split("@")[0];
-    // Capitalize first letter, replace dots/underscores/dashes with space
-    return prefix
-        .replace(/[._-]/g, " ")
-        .replace(/\b\w/g, (c) => c.toUpperCase());
+  const prefix = email.split("@")[0];
+  // Capitalize first letter, replace dots/underscores/dashes with space
+  return prefix
+    .replace(/[._-]/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 export async function sendRestockEmail({
-    to,
-    productTitle,
-    variantTitle,
-    productHandle,
-    imageUrl,
-    shopDomain,
-    unsubscribeToken,
+  to,
+  productTitle,
+  variantTitle,
+  productHandle,
+  variantId,
+  imageUrl,
+  shopDomain,
+  unsubscribeToken,
 }: SendRestockEmailParams) {
-    const productUrl = `https://${shopDomain}/products/${productHandle}`;
-    const unsubscribeUrl = `https://${shopDomain}/apps/stockping/unsubscribe?token=${unsubscribeToken}`;
-    const productName = variantTitle
-        ? `${productTitle} — ${variantTitle}`
-        : productTitle;
-    const customerName = getNameFromEmail(to);
+  const numericVariantId = variantId
+    ? variantId.replace("gid://shopify/ProductVariant/", "")
+    : null;
+  const productUrl = `https://${shopDomain}/products/${productHandle}${numericVariantId ? `?variant=${numericVariantId}` : ""}`;
+  const unsubscribeUrl = `https://${shopDomain}/apps/stockping/unsubscribe?token=${unsubscribeToken}`;
+  const productName = variantTitle
+    ? `${productTitle} — ${variantTitle}`
+    : productTitle;
+  const customerName = getNameFromEmail(to);
 
-    const html = `
+  const html = `
     <!DOCTYPE html>
     <html>
     <head>
@@ -132,12 +129,20 @@ export async function sendRestockEmail({
                   </table>
 
                   <!-- Footer -->
-                  <p style="margin:0;font-size:12px;color:#aaa;line-height:1.7;text-align:center;">
-                    You're receiving this email because you signed up for back-in-stock alerts on 
-                    <a href="https://${shopDomain}" style="color:#aaa;">${shopDomain}</a>.<br>
-                    No longer interested? 
-                    <a href="${unsubscribeUrl}" style="color:#aaa;text-decoration:underline;">Unsubscribe here</a> — no hard feelings. 😊
-                  </p>
+                 <!-- Footer -->
+<table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:8px;">
+  <tr>
+    <td align="center">
+      <a href="${unsubscribeUrl}" style="display:inline-block;background:#f4f4f5;color:#555555;text-decoration:none;padding:10px 24px;border-radius:6px;font-size:13px;font-weight:500;border:1px solid #e0e0e0;">
+        Unsubscribe
+      </a>
+    </td>
+  </tr>
+</table>
+<p style="margin:8px 0 0;font-size:12px;color:#aaa;line-height:1.7;text-align:center;">
+  You're receiving this because you signed up for back-in-stock alerts on
+  <a href="https://${shopDomain}" style="color:#aaa;">${shopDomain}</a>.
+</p>
 
                 </td>
               </tr>
@@ -150,10 +155,10 @@ export async function sendRestockEmail({
     </html>
   `;
 
-    await transporter.sendMail({
-        from: `"StockPing" <${process.env.SMTP_FROM_EMAIL}>`,
-        to,
-        subject: `🎉 ${productTitle} is back in stock — grab it before it's gone!`,
-        html,
-    });
+  await transporter.sendMail({
+    from: `"StockPing" <${process.env.SMTP_FROM_EMAIL}>`,
+    to,
+    subject: `🎉 ${productTitle} is back in stock — grab it before it's gone!`,
+    html,
+  });
 }
