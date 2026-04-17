@@ -1,6 +1,6 @@
 client_id = "8d10ebcc20875851f621839d2db0a6b4"
 name = "StockPing"
-application_url = "https://unreproducible-chemiluminescent-jacquiline.ngrok-free.dev"
+application_url = "https://stockping.kaswebtechsolutions.com"
 embedded = true
 
 [build]
@@ -17,9 +17,9 @@ api_version = "2026-04"
 scopes = "write_products,read_products,read_inventory,write_inventory,read_orders,read_customers,write_customers"
 
 [auth]
-redirect_urls = [ "https://unreproducible-chemiluminescent-jacquiline.ngrok-free.dev/api/auth" ]
+redirect_urls = [ "https://stockping.kaswebtechsolutions.com/api/auth" ]
 
 [app_proxy]
-url = "https://unreproducible-chemiluminescent-jacquiline.ngrok-free.dev"
+url = "https://stockping.kaswebtechsolutions.com"
 subpath = "stockping"
 prefix = "apps"
